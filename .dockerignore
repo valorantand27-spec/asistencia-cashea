@@ -1,0 +1,9 @@
+.git
+.gitignore
+database/*.db*
+*.log
+.env*
+.vscode
+.idea
+Informe_Gerencial_Sistema_Asistencia.docx
+test_suite.php

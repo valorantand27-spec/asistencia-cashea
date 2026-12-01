@@ -1,0 +1,18 @@
+# Bases de datos SQLite generadas en tiempo de ejecución
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.db-shm
+database/*.sqlite*
+
+# Entorno y logs
+.env
+.env.*
+*.log
+/tmp/
+
+# Archivos de sistema / IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
