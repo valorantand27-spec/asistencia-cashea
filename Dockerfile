@@ -4,11 +4,12 @@ FROM php:8.2-apache
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libsqlite3-dev \
     && docker-php-ext-install calendar pdo_mysql \
-    && a2enmod rewrite headers \
+    && a2dismod mpm_event mpm_worker || true \
+    && a2enmod mpm_prefork rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 
 # Configurar Apache para permitir .htaccess y ocultar archivos sensibles
-RUN printf '<Directory /var/www/html>\n    Options -Indexes +FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n' > /etc/apache2/conf-available/asistencia-security.conf \
+RUN printf 'ServerName localhost\n<Directory /var/www/html>\n    Options -Indexes +FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n' > /etc/apache2/conf-available/asistencia-security.conf \
     && a2enconf asistencia-security
 
 WORKDIR /var/www/html
