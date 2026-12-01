@@ -9,15 +9,11 @@
     <footer class="bg-slate-900 border-t border-slate-800 text-slate-400 py-4 text-xs text-center">
         <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center space-y-2 sm:space-y-0">
             <div>
-                <span class="font-bold text-slate-200">Cashea Pagos</span> &copy; <?= date('Y') ?> &bull; Sistema de Control de Asistencia y Mitigación de Errores
+                <span class="font-bold text-slate-200">Cashea Pagos</span> &copy; <?= date('Y') ?> &bull; Sistema de Control de Asistencia
             </div>
-            <div class="flex items-center space-x-4">
-                <span class="inline-flex items-center text-emerald-400">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block mr-1.5 animate-pulse"></span>
-                    Base de Datos Activa (SQLite/MySQL)
-                </span>
-                <span>Regla 3 semanas activa</span>
-                <span>Alerta 3 E continuas activa</span>
+            <div class="flex items-center space-x-2 text-amber-400 font-semibold">
+                <i class="fa-solid fa-code text-xs"></i>
+                <span>Elaborado por Anderson Rey supervisor de Cashea</span>
             </div>
         </div>
     </footer>
