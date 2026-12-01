@@ -98,7 +98,7 @@ $pdo = getDBConnection();
                                 Jornada Especial Diurna 9:00am a 1:00pm
                             </td>
                             <td class="py-2 px-3 text-right">
-                                <input type="number" id="adhJornadaEspecial" value="25" min="0" oninput="calcularADH()" class="w-24 text-right font-black text-slate-900 text-sm px-2 py-1 border border-slate-200 rounded focus:border-cyan-500 focus:outline-none">
+                                <input type="number" id="adhJornadaEspecial" value="0" min="0" oninput="calcularADH()" class="w-24 text-right font-black text-slate-900 text-sm px-2 py-1 border border-slate-200 rounded focus:border-cyan-500 focus:outline-none">
                             </td>
                         </tr>
 

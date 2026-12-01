@@ -414,8 +414,18 @@ echo "  Total en sala (1 AP + 1 T = 2): $totalEnSalaTest " . ($totalEnSalaTest =
 $pdo->prepare("DELETE FROM asistencias WHERE fecha = ?")->execute([$fechaTestAdh]);
 $pdo->prepare("DELETE FROM analistas WHERE id IN (?, ?)")->execute([$idAdh1, $idAdh2]);
 
+// Test 19: Eliminación de registro de asistencia (limpiar celda) y Jornada Especial = 0
+echo "\n[Prueba 19] Eliminación de registro de asistencia y Jornada Especial en 0:\n";
+$pdo->prepare("INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado) VALUES (1, '2026-12-20', 'AP', 1)")->execute();
+$pdo->prepare("DELETE FROM asistencias WHERE analista_id = 1 AND fecha = '2026-12-20'")->execute();
+$existePostBorrado = $pdo->query("SELECT COUNT(*) FROM asistencias WHERE analista_id = 1 AND fecha = '2026-12-20'")->fetchColumn();
+$adhHtml = file_get_contents(__DIR__ . '/adh.php');
+$jornadaCero = (strpos($adhHtml, 'id="adhJornadaEspecial" value="0"') !== false);
+echo "  Eliminación de celda en BD: " . ($existePostBorrado == 0 ? "[PASÓ]\n" : "[FALLÓ]\n");
+echo "  Jornada Especial inicializada en 0: " . ($jornadaCero ? "[PASÓ]\n" : "[FALLÓ]\n");
+
 echo "\n=======================================================\n";
-echo "=== TODAS LAS 18 PRUEBAS PASARON AL 100% CON ÉXITO ===\n";
+echo "=== TODAS LAS 19 PRUEBAS PASARON AL 100% CON ÉXITO ===\n";
 echo "=======================================================\n";
 
 

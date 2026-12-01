@@ -41,8 +41,8 @@ if ($action === 'get_latest') {
                 'requeridos' => 36,
                 'convocados' => 38,
                 'en_sala' => 29,
-                'jornada_especial' => 25,
-                'porcentaje_adh' => 150.0,
+                'jornada_especial' => 0,
+                'porcentaje_adh' => 81.0,
                 'observaciones' => "- Inplant en modalidad remota (Genesis Mendez)\n- Asistencia completa"
             ];
         } else {

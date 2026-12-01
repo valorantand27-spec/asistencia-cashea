@@ -308,9 +308,15 @@ $tituloMesAnio = ($mesesNomTitulo[$mesActual] ?? 'Diciembre') . " {$anioActual} 
                 <span class="text-[10px] text-slate-400 block" id="avisoObligatorio">Obligatorio al registrar T, J o E.</span>
             </div>
 
-            <div class="pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
-                <button type="button" onclick="cerrarModalMarcar()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Cancelar</button>
-                <button type="submit" class="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-lg shadow-sm">Guardar Novedad</button>
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                <button type="button" onclick="eliminarMarcadoCelda()" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg transition flex items-center space-x-1" title="Borrar registro de esta celda">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Borrar Celda</span>
+                </button>
+                <div class="flex items-center space-x-2">
+                    <button type="button" onclick="cerrarModalMarcar()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-lg shadow-sm">Guardar Novedad</button>
+                </div>
             </div>
         </form>
     </div>
@@ -984,7 +990,7 @@ $tituloMesAnio = ($mesesNomTitulo[$mesActual] ?? 'Diciembre') . " {$anioActual} 
         formData.append('comentario', comentario);
         formData.append('origen', 'teclado_rapido');
 
-        mostrarToastRapido(`Guardado: ${codigo}`);
+        mostrarToastRapido(codigo ? `Guardado: ${codigo}` : 'Registro eliminado');
 
         try {
             const resp = await fetch('api/asistencia.php?action=guardar_asistencia', {
@@ -994,9 +1000,40 @@ $tituloMesAnio = ($mesesNomTitulo[$mesActual] ?? 'Diciembre') . " {$anioActual} 
             const res = await resp.json();
             if (res.status !== 'success') {
                 showErrorToast(res.message);
+            } else if (codigo === '') {
+                // Refrescar para actualizar conteo T, alertas o restaurar DL rotacional
+                recargarMatriz();
             }
         } catch (e) {
             showErrorToast('Error al guardar asistencia.');
+        }
+    }
+
+    async function eliminarMarcadoCelda() {
+        const analistaId = document.getElementById('marcarAnalistaId').value;
+        const fecha = document.getElementById('marcarFecha').value;
+        if (!analistaId || !fecha) return;
+
+        const formData = new FormData();
+        formData.append('analista_id', analistaId);
+        formData.append('fecha', fecha);
+        formData.append('origen', 'modal_borrar');
+
+        try {
+            const resp = await fetch('api/asistencia.php?action=eliminar_asistencia', {
+                method: 'POST',
+                body: formData
+            });
+            const res = await resp.json();
+            if (res.status === 'success') {
+                cerrarModalMarcar();
+                showSuccessToast('Registro eliminado correctamente.');
+                recargarMatriz();
+            } else {
+                showErrorToast(res.message);
+            }
+        } catch (err) {
+            showErrorToast('Error de conexión al eliminar registro.');
         }
     }
 

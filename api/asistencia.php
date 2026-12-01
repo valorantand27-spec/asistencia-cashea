@@ -301,16 +301,44 @@ function registrarAuditoria($pdo, $analistaId, $fecha, $codAnt, $codNue, $comAnt
     }
 }
 
-if ($action === 'guardar_asistencia') {
+if ($action === 'guardar_asistencia' || $action === 'eliminar_asistencia') {
     $analistaId = intval($_POST['analista_id'] ?? 0);
     $fecha = trim($_POST['fecha'] ?? '');
-    $codigo = strtoupper(trim($_POST['codigo'] ?? ''));
+    $codigo = ($action === 'eliminar_asistencia') ? '' : strtoupper(trim($_POST['codigo'] ?? ''));
     $correoEnviado = isset($_POST['correo_enviado']) ? intval($_POST['correo_enviado']) : 0;
     $comentario = trim($_POST['comentario'] ?? '');
     $origen = trim($_POST['origen'] ?? 'modal');
 
-    if (!$analistaId || !$fecha || !$codigo) {
-        jsonResponse(['status' => 'error', 'message' => 'Faltan parámetros obligatorios.'], 400);
+    if (!$analistaId || !$fecha) {
+        jsonResponse(['status' => 'error', 'message' => 'Faltan parámetros obligatorios (analista y fecha).'], 400);
+    }
+
+    // Consultar estado previo para auditoría
+    $stmtPrev = $pdo->prepare("SELECT codigo, comentario FROM asistencias WHERE analista_id = ? AND fecha = ?");
+    $stmtPrev->execute([$analistaId, $fecha]);
+    $prev = $stmtPrev->fetch();
+    $codAnt = $prev['codigo'] ?? null;
+    $comAnt = $prev['comentario'] ?? null;
+
+    // Si el código viene vacío o se solicitó eliminar -> borrar el registro para corregir errores de tipeo
+    if ($codigo === '') {
+        $stmtDel = $pdo->prepare("DELETE FROM asistencias WHERE analista_id = ? AND fecha = ?");
+        $stmtDel->execute([$analistaId, $fecha]);
+
+        if ($prev) {
+            registrarAuditoria($pdo, $analistaId, $fecha, $codAnt, null, $comAnt, null, $origen, 'Registro de asistencia eliminado');
+        }
+
+        jsonResponse([
+            'status' => 'success',
+            'message' => 'Registro de asistencia eliminado correctamente.',
+            'deleted' => true,
+            'data' => [
+                'analista_id' => $analistaId,
+                'fecha' => $fecha,
+                'codigo' => ''
+            ]
+        ]);
     }
 
     // Obtener rotación del analista para validar si el DL es automático o manual
@@ -340,13 +368,6 @@ if ($action === 'guardar_asistencia') {
     if (in_array($codigo, ['AP', 'CAL', 'R', 'T'])) {
         $correoEnviado = 1;
     }
-
-    // Consultar estado previo para auditoría
-    $stmtPrev = $pdo->prepare("SELECT codigo, comentario FROM asistencias WHERE analista_id = ? AND fecha = ?");
-    $stmtPrev->execute([$analistaId, $fecha]);
-    $prev = $stmtPrev->fetch();
-    $codAnt = $prev['codigo'] ?? null;
-    $comAnt = $prev['comentario'] ?? null;
 
     // Upsert
     $userId = $_SESSION['user_id'] ?? null;
