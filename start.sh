@@ -22,6 +22,7 @@ php /var/www/html/db_init.php
 php /var/www/html/migrate_v2.php
 php /var/www/html/migrate_v3.php
 php /var/www/html/migrate_v4.php
+php /var/www/html/migrate_v5_clean_test_asistencias.php
 
 # Dar permisos de escritura a Apache (www-data) sobre la BD y el volumen
 chown -R www-data:www-data /var/www/html/database

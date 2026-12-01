@@ -194,102 +194,10 @@ if ($countSupervisores == 0) {
         ];
     }
 
-    // Generar asistencias de ejemplo para Noviembre 2026 (días 1 al 23)
-    $insertAsis = $pdo->prepare("
-        INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado, comentario)
-        VALUES (?, ?, ?, ?, ?)
-    ");
-
-    $anio = 2026;
-    $mes = 11;
-    $diasEnMes = 30;
-
-    foreach ($analistaIds as $idx => $anaInfo) {
-        $aId = $anaInfo['id'];
-        $estado = $anaInfo['estado'];
-        $fechaEgreso = $anaInfo['fecha_egreso'];
-        $rotacion = $anaInfo['rotacion'];
-
-        for ($dia = 1; $dia <= $diasEnMes; $dia++) {
-            $fechaStr = sprintf("%04d-%02d-%02d", $anio, $mes, $dia);
-            $dayOfWeek = date('N', strtotime($fechaStr)); // 1 (Lun) a 7 (Dom)
-
-            // Si es posterior al egreso, poner 'R'
-            if ($estado === 'Egreso' && $fechaEgreso && $fechaStr >= $fechaEgreso) {
-                $insertAsis->execute([$aId, $fechaStr, 'R', 1, 'Analista retirado / Egreso']);
-                continue;
-            }
-
-            // Días libres según rotación típica
-            $esDiaLibre = false;
-            if (strpos($rotacion, 'L - V') !== false && ($dayOfWeek == 6 || $dayOfWeek == 7)) {
-                $esDiaLibre = true;
-            } elseif (strpos($rotacion, 'M - S') !== false && ($dayOfWeek == 7 || $dayOfWeek == 1)) {
-                $esDiaLibre = true;
-            } elseif (strpos($rotacion, 'V - M') !== false && ($dayOfWeek == 3 || $dayOfWeek == 4)) {
-                $esDiaLibre = true;
-            }
-
-            if ($esDiaLibre) {
-                $insertAsis->execute([$aId, $fechaStr, 'DL', 1, null]);
-            } else {
-                // Generar patrón realista según lo visto en la imagen 4
-                // La mayoría AP, algunos T, algunos J, algunos E, algunos CAL
-                $codigo = 'AP';
-                $correo = 1;
-                $comentario = null;
-
-                // Casos especiales de prueba para ver todas las funcionalidades
-                if ($idx == 0 && $dia == 7) {
-                    $codigo = 'T';
-                    $comentario = 'Retraso de 15 minutos por transporte';
-                } elseif ($idx == 0 && $dia == 12) {
-                    $codigo = 'T';
-                    $comentario = 'Tráfico pesado';
-                } elseif ($idx == 1 && $dia == 6) {
-                    $codigo = 'T';
-                    $comentario = 'Llegada 8:18 AM';
-                } elseif ($idx == 2 && $dia == 17) {
-                    $codigo = 'J';
-                    $correo = 0; // ALERTA: No ha enviado correo
-                    $comentario = 'Cita médica odontológica programada';
-                } elseif ($idx == 3 && ($dia == 8 || $dia == 9 || $dia == 10)) {
-                    // Ejemplo de abandono (3 E consecutivas)
-                    $codigo = 'E';
-                    $correo = 0;
-                    $comentario = 'No se presentó ni atendió llamadas';
-                } elseif ($idx == 4 && $dia == 11) {
-                    $codigo = 'E';
-                    $correo = 0;
-                    $comentario = 'Falla de conexión sin reporte previo';
-                } elseif ($idx == 5 && ($dia >= 3 && $dia <= 7)) {
-                    $codigo = 'CAL';
-                    $comentario = 'Inducción de Procesos y Calidad';
-                }
-
-                $insertAsis->execute([$aId, $fechaStr, $codigo, $correo, $comentario]);
-            }
-        }
-    }
-
-    // Registro de prueba para la calculadora de ADH
-    $insertAdh = $pdo->prepare("
-        INSERT INTO adh_calculos (fecha, turno, requeridos, convocados, en_sala, jornada_especial, porcentaje_adh, observaciones)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ");
-    $insertAdh->execute([
-        '2026-11-22',
-        '09:00pm - 06:00pm',
-        36,
-        38,
-        29,
-        25,
-        150.0,
-        "Inplant en modalidad remota (Genesis Mendez)\nAsistencia completa"
-    ]);
+    // Los registros de asistencia se van generando conforme el equipo opera en el mes actual (sin datos de prueba históricos).
 }
 
-// Ejecutar promoción automática de analistas con > 21 días
+// Ejecutar promoción automática de analistas con >= 30 días continuos
 actualizarEstadosAutomaticos($pdo);
 
 echo "Base de datos inicializada correctamente.\n";

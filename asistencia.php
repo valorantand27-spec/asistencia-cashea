@@ -14,6 +14,14 @@ actualizarEstadosAutomaticos($pdo);
 // Cargar supervisores para el filtro
 $supervisores = $pdo->query("SELECT id, nombre FROM supervisores WHERE activo = 1 ORDER BY nombre ASC")->fetchAll();
 $paramSupervisor = isset($_GET['supervisor_id']) ? intval($_GET['supervisor_id']) : '';
+
+$mesActual = isset($_GET['mes']) ? intval($_GET['mes']) : intval(date('n'));
+$anioActual = isset($_GET['anio']) ? intval($_GET['anio']) : intval(date('Y'));
+$mesesNomTitulo = [
+    1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril', 5 => 'Mayo', 6 => 'Junio',
+    7 => 'Julio', 8 => 'Agosto', 9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'
+];
+$tituloMesAnio = ($mesesNomTitulo[$mesActual] ?? 'Diciembre') . " {$anioActual} - Cashea (Pagos)";
 ?>
 
 <!-- Encabezado con Selector de Mes y Año para Historial -->
@@ -21,7 +29,7 @@ $paramSupervisor = isset($_GET['supervisor_id']) ? intval($_GET['supervisor_id']
     <div>
         <div class="inline-flex items-center space-x-2 bg-amber-400 text-slate-950 px-3 py-1 font-black text-xs uppercase rounded-md tracking-wider mb-1">
             <i class="fa-solid fa-calendar-days text-slate-900"></i>
-            <span id="badgeMesAnioTitulo">Noviembre 2026 - Cashea (Pagos)</span>
+            <span id="badgeMesAnioTitulo"><?= htmlspecialchars($tituloMesAnio) ?></span>
         </div>
         <h1 class="text-2xl font-black text-slate-900 tracking-tight">Matriz de Control de Asistencia</h1>
         <p class="text-sm text-slate-500">
@@ -52,24 +60,15 @@ $paramSupervisor = isset($_GET['supervisor_id']) ? intval($_GET['supervisor_id']
             </button>
 
             <select id="selectorMes" onchange="recargarMatriz()" class="text-xs font-bold text-slate-800 bg-transparent py-1 px-2 outline-none cursor-pointer">
-                <option value="1">Enero</option>
-                <option value="2">Febrero</option>
-                <option value="3">Marzo</option>
-                <option value="4">Abril</option>
-                <option value="5">Mayo</option>
-                <option value="6">Junio</option>
-                <option value="7">Julio</option>
-                <option value="8">Agosto</option>
-                <option value="9">Septiembre</option>
-                <option value="10">Octubre</option>
-                <option value="11" selected>Noviembre</option>
-                <option value="12">Diciembre</option>
+                <?php foreach ($mesesNomTitulo as $numMes => $nomMes): ?>
+                    <option value="<?= $numMes ?>" <?= ($mesActual === $numMes) ? 'selected' : '' ?>><?= $nomMes ?></option>
+                <?php endforeach; ?>
             </select>
 
             <select id="selectorAnio" onchange="recargarMatriz()" class="text-xs font-bold text-slate-800 bg-transparent py-1 px-2 outline-none cursor-pointer">
-                <option value="2025">2025</option>
-                <option value="2026" selected>2026</option>
-                <option value="2027">2027</option>
+                <?php for ($y = intval(date('Y')) - 1; $y <= intval(date('Y')) + 2; $y++): ?>
+                    <option value="<?= $y ?>" <?= ($anioActual === $y) ? 'selected' : '' ?>><?= $y ?></option>
+                <?php endfor; ?>
             </select>
 
             <button onclick="cambiarMesRelativo(1)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition" title="Mes Siguiente">

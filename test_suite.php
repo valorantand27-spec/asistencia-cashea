@@ -63,6 +63,7 @@ $stmtAsis->execute();
 $stmtGet = $pdo->query("SELECT codigo, correo_enviado FROM asistencias WHERE analista_id = 1 AND fecha = '2026-11-20'")->fetch();
 $alertaActiva = ($stmtGet['codigo'] === 'J' && $stmtGet['correo_enviado'] == 0);
 echo "  Alerta activa si no ha enviado correo: " . ($alertaActiva ? "[PASÓ - Alerta parpadeante en celda]\n" : "[FALLÓ]\n");
+$pdo->exec("DELETE FROM asistencias WHERE analista_id = 1 AND fecha = '2026-11-20'");
 
 // Test 4: Egreso y llenado automático con 'R' en todos los días restantes del mes
 echo "\n[Prueba 4] Acción de Egreso con rellenado automático de 'R':\n";
@@ -175,6 +176,7 @@ $stmtAsisDl->execute([$analistaTestId, $fechaLaborable]);
 $checkDl = $pdo->query("SELECT codigo, correo_enviado FROM asistencias WHERE analista_id = $analistaTestId AND fecha = '$fechaLaborable'")->fetch();
 $alertaDlActiva = ($checkDl['codigo'] === 'DL' && $checkDl['correo_enviado'] == 0);
 echo "  DL Manual con correo pendiente genera alerta en celda: " . ($alertaDlActiva ? "[PASÓ]\n" : "[FALLÓ]\n");
+$pdo->exec("DELETE FROM asistencias WHERE analista_id = $analistaTestId AND fecha = '$fechaLaborable'");
 
 // Test 9: Identificación de Transición ATI a Pagos, Contador de Tiempo y Envío de Carta
 echo "\n[Prueba 9] Identificación de Transición ATI a Pagos y Carta:\n";
