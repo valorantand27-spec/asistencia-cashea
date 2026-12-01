@@ -83,8 +83,8 @@ $pdo = getDBConnection();
 
                         <tr class="hover:bg-slate-50 bg-cyan-50/40">
                             <td class="py-2.5 px-4 font-bold text-slate-800 border-r border-slate-300 flex items-center justify-between">
-                                <span>Ejecutivos en sala (Asistencias AP)</span>
-                                <button type="button" onclick="ejecutarAutodeteccion(true)" class="text-[10px] text-cyan-700 bg-cyan-100 hover:bg-cyan-200 px-2 py-0.5 rounded font-bold transition" title="Volver a sincronizar con las AP de la matriz">
+                                <span>Ejecutivos en sala (Asistencias AP + T)</span>
+                                <button type="button" onclick="ejecutarAutodeteccion(true)" class="text-[10px] text-cyan-700 bg-cyan-100 hover:bg-cyan-200 px-2 py-0.5 rounded font-bold transition" title="Volver a sincronizar con las asistencias AP y T de la matriz">
                                     <i class="fa-solid fa-arrows-rotate mr-1"></i> Re-Sincronizar
                                 </button>
                             </td>
@@ -226,7 +226,10 @@ $pdo = getDBConnection();
                 calcularADH();
 
                 if (mostrarAviso) {
-                    showSuccessToast(`Sincronizado: ${data.en_sala_detectados} ejecutivos en sala (AP) detectados.`);
+                    const detalleApT = (data.ap_detectados !== undefined && data.t_detectados !== undefined)
+                        ? ` (${data.ap_detectados} AP + ${data.t_detectados} T)`
+                        : ' (AP + T)';
+                    showSuccessToast(`Sincronizado: ${data.en_sala_detectados} ejecutivos en sala${detalleApT}.`);
                 }
             }
         } catch (e) {

@@ -155,11 +155,17 @@ if ($action === 'create') {
         $fechaIngreso, $fechaCulminacion, $rotacion, $horario, $estado,
         $enTransicionAti, $fechaInicioTransicion, $cartaTransicionEnviada, $fechaCartaTransicion
     ]);
+    $nuevoId = $pdo->lastInsertId();
+
+    if ($estado === 'Egreso') {
+        $fechaEgr = $fechaCulminacion ?: date('Y-m-d');
+        aplicarEgresoYMarcarR($pdo, $nuevoId, $fechaEgr, 'Egreso registrado al crear');
+    }
 
     jsonResponse([
         'status' => 'success',
         'message' => 'Analista registrado exitosamente.',
-        'analista_id' => $pdo->lastInsertId()
+        'analista_id' => $nuevoId
     ]);
 }
 
@@ -194,6 +200,10 @@ if ($action === 'update') {
         jsonResponse(['status' => 'error', 'message' => "La cédula {$cedula} pertenece a otro analista."], 409);
     }
 
+    $stmtEstadoAnt = $pdo->prepare("SELECT estado, fecha_egreso FROM analistas WHERE id = ?");
+    $stmtEstadoAnt->execute([$id]);
+    $estadoAnteriorRow = $stmtEstadoAnt->fetch();
+
     // REGLA: Paso a Regular automático tras 30 días continuos de ingreso
     $diasDesdeIngreso = (strtotime(date('Y-m-d')) - strtotime($fechaIngreso)) / (60 * 60 * 24);
     if ($diasDesdeIngreso >= 30 && $estado === 'Nuevo Ingreso') {
@@ -213,42 +223,18 @@ if ($action === 'update') {
         $enTransicionAti, $fechaInicioTransicion, $cartaTransicionEnviada, $fechaCartaTransicion, $id
     ]);
 
+    if ($estado === 'Egreso' && (($estadoAnteriorRow['estado'] ?? '') !== 'Egreso' || empty($estadoAnteriorRow['fecha_egreso']))) {
+        $fechaEgr = !empty($estadoAnteriorRow['fecha_egreso']) ? $estadoAnteriorRow['fecha_egreso'] : ($fechaCulminacion ?: date('Y-m-d'));
+        aplicarEgresoYMarcarR($pdo, $id, $fechaEgr, 'Egreso actualizado en ficha');
+    }
+
     jsonResponse(['status' => 'success', 'message' => 'Analista actualizado correctamente.']);
 }
 
-if ($action === 'confirmar_carta_transicion') {
-    $id = intval($_POST['id'] ?? 0);
-    $enviada = isset($_POST['enviada']) ? intval($_POST['enviada']) : 1;
-    $fechaCarta = !empty($_POST['fecha_carta']) ? trim($_POST['fecha_carta']) : date('Y-m-d');
-
-    if (!$id) {
-        jsonResponse(['status' => 'error', 'message' => 'ID de analista requerido.'], 400);
-    }
-
-    $stmt = $pdo->prepare("
-        UPDATE analistas 
-        SET carta_transicion_enviada = ?, fecha_carta_transicion = ?
-        WHERE id = ?
-    ");
-    $stmt->execute([$enviada, $enviada ? $fechaCarta : null, $id]);
-
-    jsonResponse([
-        'status' => 'success',
-        'message' => $enviada ? 'Carta de transición ATI registrada como enviada.' : 'Estado de carta actualizado a pendiente.'
-    ]);
-}
-
-if ($action === 'marcar_egreso') {
-    requireAdminOrCoordinador(true);
-    $id = intval($_POST['id'] ?? 0);
-    $fechaEgreso = trim($_POST['fecha_egreso'] ?? date('Y-m-d'));
-    $motivoEgreso = trim($_POST['motivo_egreso'] ?? 'Retiro');
-
-    if (!$id || !$fechaEgreso) {
-        jsonResponse(['status' => 'error', 'message' => 'ID y fecha de egreso requeridos.'], 400);
-    }
-
-    // Actualizar estado a Egreso
+/**
+ * Helper compartido para registrar egreso y rellenar automáticamente 'R' hasta fin de mes
+ */
+function aplicarEgresoYMarcarR($pdo, $id, $fechaEgreso, $motivoEgreso = 'Retiro') {
     $stmt = $pdo->prepare("
         UPDATE analistas 
         SET estado = 'Egreso', fecha_egreso = ?, motivo_egreso = ?
@@ -256,7 +242,6 @@ if ($action === 'marcar_egreso') {
     ");
     $stmt->execute([$fechaEgreso, $motivoEgreso, $id]);
 
-    // Rellenar con código 'R' todos los días restantes del mes a partir de fechaEgreso
     $dateObj = new DateTime($fechaEgreso);
     $anio = intval($dateObj->format('Y'));
     $mes = intval($dateObj->format('m'));
@@ -297,6 +282,41 @@ if ($action === 'marcar_egreso') {
             ]);
         } catch (Exception $e) {}
     }
+}
+
+if ($action === 'confirmar_carta_transicion') {
+    $id = intval($_POST['id'] ?? 0);
+    $enviada = isset($_POST['enviada']) ? intval($_POST['enviada']) : 1;
+    $fechaCarta = !empty($_POST['fecha_carta']) ? trim($_POST['fecha_carta']) : date('Y-m-d');
+
+    if (!$id) {
+        jsonResponse(['status' => 'error', 'message' => 'ID de analista requerido.'], 400);
+    }
+
+    $stmt = $pdo->prepare("
+        UPDATE analistas 
+        SET carta_transicion_enviada = ?, fecha_carta_transicion = ?
+        WHERE id = ?
+    ");
+    $stmt->execute([$enviada, $enviada ? $fechaCarta : null, $id]);
+
+    jsonResponse([
+        'status' => 'success',
+        'message' => $enviada ? 'Carta de transición ATI registrada como enviada.' : 'Estado de carta actualizado a pendiente.'
+    ]);
+}
+
+if ($action === 'marcar_egreso') {
+    requireAdminOrCoordinador(true);
+    $id = intval($_POST['id'] ?? 0);
+    $fechaEgreso = trim($_POST['fecha_egreso'] ?? date('Y-m-d'));
+    $motivoEgreso = trim($_POST['motivo_egreso'] ?? 'Retiro');
+
+    if (!$id || !$fechaEgreso) {
+        jsonResponse(['status' => 'error', 'message' => 'ID y fecha de egreso requeridos.'], 400);
+    }
+
+    aplicarEgresoYMarcarR($pdo, $id, $fechaEgreso, $motivoEgreso);
 
     jsonResponse([
         'status' => 'success',

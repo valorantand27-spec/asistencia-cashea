@@ -100,12 +100,15 @@ if ($action === 'calcular_desde_asistencia') {
     $stmtConv->execute($paramsConv);
     $totalConvocados = intval($stmtConv->fetch()['total']);
 
-    // Contar presentes (AP) en la fecha seleccionada
+    // Contar presentes en sala (AP + T) en la fecha seleccionada
     $sqlAsistentes = "
-        SELECT COUNT(*) as total 
+        SELECT 
+            COUNT(*) as total,
+            COALESCE(SUM(CASE WHEN asi.codigo = 'AP' THEN 1 ELSE 0 END), 0) as total_ap,
+            COALESCE(SUM(CASE WHEN asi.codigo = 'T' THEN 1 ELSE 0 END), 0) as total_t
         FROM asistencias asi
         INNER JOIN analistas ana ON asi.analista_id = ana.id
-        WHERE asi.fecha = ? AND asi.codigo = 'AP' AND ana.estado != 'Egreso'
+        WHERE asi.fecha = ? AND asi.codigo IN ('AP', 'T') AND ana.estado != 'Egreso'
     ";
     $paramsAsis = [$fecha];
     if (!empty($horario)) {
@@ -114,7 +117,8 @@ if ($action === 'calcular_desde_asistencia') {
     }
     $stmtAsis = $pdo->prepare($sqlAsistentes);
     $stmtAsis->execute($paramsAsis);
-    $totalEnSala = intval($stmtAsis->fetch()['total']);
+    $resAsis = $stmtAsis->fetch();
+    $totalEnSala = intval($resAsis['total'] ?? 0);
 
     jsonResponse([
         'status' => 'success',
@@ -122,7 +126,9 @@ if ($action === 'calcular_desde_asistencia') {
         'turno' => $turno,
         'horario_detectado' => $horario,
         'convocados_estimados' => $totalConvocados,
-        'en_sala_detectados' => $totalEnSala
+        'en_sala_detectados' => $totalEnSala,
+        'ap_detectados' => intval($resAsis['total_ap'] ?? 0),
+        't_detectados' => intval($resAsis['total_t'] ?? 0)
     ]);
 }
 

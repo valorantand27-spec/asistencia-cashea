@@ -91,6 +91,12 @@ if ($busqueda !== null) {
     $params[] = $term; $params[] = $term; $params[] = $term; $params[] = $term; $params[] = $term;
 }
 
+// Excluir analistas cuyo egreso fue en un mes anterior al mes consultado
+$fechaInicio = sprintf("%04d-%02d-01", $anio, $mes);
+$fechaFin = sprintf("%04d-%02d-%02d", $anio, $mes, $diasEnMes);
+$where[] = "NOT (a.estado = 'Egreso' AND (COALESCE(a.fecha_egreso, a.fecha_culminacion) IS NULL OR COALESCE(a.fecha_egreso, a.fecha_culminacion) < ?))";
+$params[] = $fechaInicio;
+
 $sqlAnalistas = "
     SELECT a.*, s.nombre AS supervisor_nombre 
     FROM analistas a
@@ -103,8 +109,6 @@ $stmt->execute($params);
 $analistas = $stmt->fetchAll();
 
 // Obtener asistencias del mes
-$fechaInicio = sprintf("%04d-%02d-01", $anio, $mes);
-$fechaFin = sprintf("%04d-%02d-%02d", $anio, $mes, $diasEnMes);
 
 $stmtAsis = $pdo->prepare("
     SELECT analista_id, fecha, codigo, correo_enviado, comentario
@@ -251,16 +255,21 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
             <?php
             // Calcular días y códigos
             $celdasDias = [];
+            $fechaEgresoRef = ($a['estado'] === 'Egreso') ? ($a['fecha_egreso'] ?: $a['fecha_culminacion']) : null;
             for ($d = 1; $d <= $diasEnMes; $d++) {
                 $fecha = sprintf("%04d-%02d-%02d", $anio, $mes, $d);
                 $asData = $asistenciasMap[$aId][$fecha] ?? null;
                 $esLibreProgramado = esDiaLibreSegunRotacion($a['rotacion'], $fecha);
+                $esDiaPostEgreso = ($fechaEgresoRef && $fecha >= $fechaEgresoRef);
 
                 $cod = '';
                 $comment = '';
                 if ($asData) {
                     $cod = $asData['codigo'];
                     $comment = $asData['comentario'] ?? '';
+                } elseif ($esDiaPostEgreso) {
+                    $cod = 'R';
+                    $comment = 'Egreso de la empresa';
                 } elseif ($esLibreProgramado) {
                     $cod = 'DL';
                 }

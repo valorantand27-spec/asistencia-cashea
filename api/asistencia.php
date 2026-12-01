@@ -102,6 +102,12 @@ if ($action === 'get_mes') {
         $params[] = $term;
     }
 
+    // Excluir analistas cuyo egreso fue en un mes anterior al mes consultado
+    $fechaInicio = sprintf("%04d-%02d-01", $anio, $mes);
+    $fechaFin = sprintf("%04d-%02d-%02d", $anio, $mes, $diasEnMes);
+    $where[] = "NOT (a.estado = 'Egreso' AND (COALESCE(a.fecha_egreso, a.fecha_culminacion) IS NULL OR COALESCE(a.fecha_egreso, a.fecha_culminacion) < ?))";
+    $params[] = $fechaInicio;
+
     $sqlAnalistas = "
         SELECT a.*, s.nombre AS supervisor_nombre 
         FROM analistas a
@@ -114,8 +120,6 @@ if ($action === 'get_mes') {
     $analistas = $stmt->fetchAll();
 
     // Obtener asistencias del mes
-    $fechaInicio = sprintf("%04d-%02d-01", $anio, $mes);
-    $fechaFin = sprintf("%04d-%02d-%02d", $anio, $mes, $diasEnMes);
 
     $stmtAsis = $pdo->prepare("
         SELECT analista_id, fecha, codigo, correo_enviado, comentario
@@ -149,11 +153,13 @@ if ($action === 'get_mes') {
         $tempEFechas = [];
 
         $diasAsistencias = [];
+        $fechaEgresoRef = ($a['estado'] === 'Egreso') ? ($a['fecha_egreso'] ?: $a['fecha_culminacion']) : null;
 
         for ($d = 1; $d <= $diasEnMes; $d++) {
             $fecha = sprintf("%04d-%02d-%02d", $anio, $mes, $d);
             $asData = $asistenciasMap[$aId][$fecha] ?? null;
             $esLibreProgramado = esDiaLibreSegunRotacion($a['rotacion'], $fecha);
+            $esDiaPostEgreso = ($fechaEgresoRef && $fecha >= $fechaEgresoRef);
 
             if ($asData) {
                 $cod = $asData['codigo'];
@@ -191,8 +197,18 @@ if ($action === 'get_mes') {
 
                 $diasAsistencias[$d] = $asData;
             } else {
-                // Cálculo automático del DL según la rotación registrada
-                if ($esLibreProgramado) {
+                // Si el analista egresó en esta fecha o antes, marcar automático con 'R' hasta fin de mes
+                if ($esDiaPostEgreso) {
+                    $diasAsistencias[$d] = [
+                        'codigo' => 'R',
+                        'correo_enviado' => 1,
+                        'comentario' => 'Egreso de la empresa',
+                        'alerta_correo' => false,
+                        'es_dl_manual' => false,
+                        'es_libre_rotacion' => false
+                    ];
+                } elseif ($esLibreProgramado) {
+                    // Cálculo automático del DL según la rotación registrada
                     $diasAsistencias[$d] = [
                         'codigo' => 'DL',
                         'correo_enviado' => 1,

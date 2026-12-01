@@ -70,15 +70,27 @@ $totales = [
 ];
 
 $diasDetalle = [];
+$fechaEgresoRef = ($analista['estado'] === 'Egreso') ? ($analista['fecha_egreso'] ?: $analista['fecha_culminacion']) : null;
 for ($d = 1; $d <= $diasEnMes; $d++) {
     $fecha = sprintf("%04d-%02d-%02d", $anio, $mes, $d);
     $w = date('N', strtotime($fecha));
     $esLibreProgramado = esDiaLibreSegunRotacion($analista['rotacion'], $fecha);
+    $esDiaPostEgreso = ($fechaEgresoRef && $fecha >= $fechaEgresoRef);
 
     $as = $asistenciasMap[$fecha] ?? null;
-    $codigo = $as['codigo'] ?? ($esLibreProgramado ? 'DL' : '');
-    $comentario = $as['comentario'] ?? ($esLibreProgramado ? 'Día Libre programado según rotación' : '');
-    $correo = $as['correo_enviado'] ?? 1;
+    if ($as) {
+        $codigo = $as['codigo'];
+        $comentario = $as['comentario'] ?? '';
+        $correo = $as['correo_enviado'] ?? 1;
+    } elseif ($esDiaPostEgreso) {
+        $codigo = 'R';
+        $comentario = 'Egreso de la empresa';
+        $correo = 1;
+    } else {
+        $codigo = $esLibreProgramado ? 'DL' : '';
+        $comentario = $esLibreProgramado ? 'Día Libre programado según rotación' : '';
+        $correo = 1;
+    }
 
     if (isset($totales[$codigo])) {
         $totales[$codigo]++;

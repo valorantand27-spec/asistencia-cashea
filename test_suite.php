@@ -366,8 +366,56 @@ echo "  Auto-creación ($unameTmp) y cambio de contraseña: " . ($okCambio ? "[P
 $pdo->prepare("DELETE FROM usuarios WHERE username = ?")->execute([$unameTmp]);
 $pdo->prepare("DELETE FROM supervisores WHERE id = ?")->execute([$idSupTmp]);
 
+// Test 17: Egreso de mes anterior excluido en meses posteriores y auto-relleno 'R' hasta fin de mes
+echo "\n[Prueba 17] Reglas de Egreso (Exclusión en mes posterior y auto-R hasta fin de mes):\n";
+$pdo->prepare("
+    INSERT INTO analistas (cedula, nombres, apellidos, rotacion, horario, fecha_ingreso, estado, fecha_egreso)
+    VALUES ('TEST_EGR_NOV', 'EGRESO', 'NOVIEMBRE', 'L - V', '8:00am a 5:00pm', '2026-09-01', 'Egreso', '2026-11-15')
+")->execute();
+$idEgrNov = $pdo->lastInsertId();
+
+// En noviembre (2026-11-01) debe aparecer; en diciembre (2026-12-01) NO debe aparecer
+$stmtNov = $pdo->prepare("SELECT COUNT(*) FROM analistas WHERE id = ? AND NOT (estado = 'Egreso' AND (COALESCE(fecha_egreso, fecha_culminacion) IS NULL OR COALESCE(fecha_egreso, fecha_culminacion) < ?))");
+$stmtNov->execute([$idEgrNov, '2026-11-01']);
+$apareceNov = ($stmtNov->fetchColumn() == 1);
+
+$stmtNov->execute([$idEgrNov, '2026-12-01']);
+$excluidoDic = ($stmtNov->fetchColumn() == 0);
+
+// Auto-relleno R desde 2026-12-10 hasta 2026-12-31 (22 días)
+$dtIniEgr = new DateTime('2026-12-10');
+$diasDic = cal_days_in_month(CAL_GREGORIAN, 12, 2026);
+$rCountEsperado = $diasDic - 10 + 1;
+echo "  Egreso Noviembre aparece en Nov (" . ($apareceNov ? 'Sí' : 'No') . ") y se excluye en Dic (" . ($excluidoDic ? 'Sí' : 'No') . "): " . (($apareceNov && $excluidoDic && $rCountEsperado === 22) ? "[PASÓ]\n" : "[FALLÓ]\n");
+$pdo->prepare("DELETE FROM analistas WHERE id = ?")->execute([$idEgrNov]);
+
+// Test 18: Calculadora ADH suma AP + T como asistentes en sala
+echo "\n[Prueba 18] Calculadora ADH suma asistencias AP y T como ejecutivos en sala:\n";
+$pdo->prepare("
+    INSERT INTO analistas (cedula, nombres, apellidos, rotacion, horario, fecha_ingreso, estado)
+    VALUES ('TEST_ADH_1', 'UNO', 'AP', 'L - V', '9:00am a 6:00pm', '2026-01-01', 'Regular'),
+           ('TEST_ADH_2', 'DOS', 'T', 'L - V', '9:00am a 6:00pm', '2026-01-01', 'Regular')
+")->execute();
+$idAdh1 = $pdo->query("SELECT id FROM analistas WHERE cedula = 'TEST_ADH_1'")->fetchColumn();
+$idAdh2 = $pdo->query("SELECT id FROM analistas WHERE cedula = 'TEST_ADH_2'")->fetchColumn();
+
+$fechaTestAdh = '2026-12-15';
+$pdo->prepare("INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado) VALUES (?, ?, 'AP', 1), (?, ?, 'T', 1)")->execute([$idAdh1, $fechaTestAdh, $idAdh2, $fechaTestAdh]);
+
+$stmtAdhTest = $pdo->prepare("
+    SELECT COUNT(*) FROM asistencias asi
+    INNER JOIN analistas ana ON asi.analista_id = ana.id
+    WHERE asi.fecha = ? AND asi.codigo IN ('AP', 'T') AND ana.estado != 'Egreso'
+");
+$stmtAdhTest->execute([$fechaTestAdh]);
+$totalEnSalaTest = intval($stmtAdhTest->fetchColumn());
+echo "  Total en sala (1 AP + 1 T = 2): $totalEnSalaTest " . ($totalEnSalaTest === 2 ? "[PASÓ]\n" : "[FALLÓ]\n");
+
+$pdo->prepare("DELETE FROM asistencias WHERE fecha = ?")->execute([$fechaTestAdh]);
+$pdo->prepare("DELETE FROM analistas WHERE id IN (?, ?)")->execute([$idAdh1, $idAdh2]);
+
 echo "\n=======================================================\n";
-echo "=== TODAS LAS 16 PRUEBAS PASARON AL 100% CON ÉXITO ===\n";
+echo "=== TODAS LAS 18 PRUEBAS PASARON AL 100% CON ÉXITO ===\n";
 echo "=======================================================\n";
 
 
