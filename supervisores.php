@@ -4,6 +4,7 @@
  * Con opción de dar de baja / eliminar y reasignar plantilla activa obligatoriamente
  */
 require_once __DIR__ . '/config.php';
+requireAdminOrCoordinador(false);
 require_once __DIR__ . '/includes/header.php';
 
 $pdo = getDBConnection();

@@ -3,6 +3,7 @@
  * api/analistas.php - Gestión de analistas, Transición ATI a Pagos, Carga Masiva y Plantilla
  */
 require_once __DIR__ . '/../config.php';
+requireAuth(true);
 
 $pdo = getDBConnection();
 actualizarEstadosAutomaticos($pdo);
@@ -105,6 +106,7 @@ if ($action === 'list') {
 }
 
 if ($action === 'create') {
+    requireAdminOrCoordinador(true);
     $cedula = trim($_POST['cedula'] ?? '');
     $nombres = strtoupper(trim($_POST['nombres'] ?? ''));
     $apellidos = strtoupper(trim($_POST['apellidos'] ?? ''));
@@ -162,6 +164,7 @@ if ($action === 'create') {
 }
 
 if ($action === 'update') {
+    requireAdminOrCoordinador(true);
     $id = intval($_POST['id'] ?? 0);
     $cedula = trim($_POST['cedula'] ?? '');
     $nombres = strtoupper(trim($_POST['nombres'] ?? ''));
@@ -236,6 +239,7 @@ if ($action === 'confirmar_carta_transicion') {
 }
 
 if ($action === 'marcar_egreso') {
+    requireAdminOrCoordinador(true);
     $id = intval($_POST['id'] ?? 0);
     $fechaEgreso = trim($_POST['fecha_egreso'] ?? date('Y-m-d'));
     $motivoEgreso = trim($_POST['motivo_egreso'] ?? 'Retiro');
@@ -259,19 +263,39 @@ if ($action === 'marcar_egreso') {
     $diaInicio = intval($dateObj->format('d'));
     $diasEnMes = cal_days_in_month(CAL_GREGORIAN, $mes, $anio);
 
+    $userId = $_SESSION['user_id'] ?? null;
+    $rolAudit = $_SESSION['current_role'] ?? 'coordinador';
+    $nomAudit = !empty($_SESSION['usuario_nombre'])
+        ? $_SESSION['usuario_nombre'] . (!empty($_SESSION['usuario_username']) ? " (@{$_SESSION['usuario_username']})" : '')
+        : 'Coordinador';
+
+    $stmtPrev = $pdo->prepare("SELECT codigo, comentario FROM asistencias WHERE analista_id = ? AND fecha = ?");
     $stmtR = $pdo->prepare("
-        INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado, comentario, updated_at)
-        VALUES (?, ?, 'R', 1, 'Egreso de la empresa', CURRENT_TIMESTAMP)
+        INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado, comentario, updated_by, updated_at)
+        VALUES (?, ?, 'R', 1, 'Egreso de la empresa', ?, CURRENT_TIMESTAMP)
         ON CONFLICT(analista_id, fecha) DO UPDATE SET
             codigo = 'R',
             correo_enviado = 1,
             comentario = 'Egreso de la empresa',
+            updated_by = excluded.updated_by,
             updated_at = CURRENT_TIMESTAMP
+    ");
+    $stmtAudit = $pdo->prepare("
+        INSERT INTO auditoria_asistencias (analista_id, fecha_asistencia, codigo_anterior, codigo_nuevo, comentario_anterior, comentario_nuevo, usuario_rol, usuario_nombre, origen, detalles, created_at)
+        VALUES (?, ?, ?, 'R', ?, 'Egreso de la empresa', ?, ?, 'egreso', ?, CURRENT_TIMESTAMP)
     ");
 
     for ($d = $diaInicio; $d <= $diasEnMes; $d++) {
         $fechaR = sprintf("%04d-%02d-%02d", $anio, $mes, $d);
-        $stmtR->execute([$id, $fechaR]);
+        $stmtPrev->execute([$id, $fechaR]);
+        $prev = $stmtPrev->fetch();
+        $stmtR->execute([$id, $fechaR, $userId]);
+        try {
+            $stmtAudit->execute([
+                $id, $fechaR, $prev['codigo'] ?? null, $prev['comentario'] ?? null,
+                $rolAudit, $nomAudit, "Egreso: {$motivoEgreso}"
+            ]);
+        } catch (Exception $e) {}
     }
 
     jsonResponse([
@@ -343,6 +367,7 @@ if ($action === 'descargar_plantilla') {
 
 // Procesar Carga Masiva (por archivo CSV o datos pegados en texto)
 if ($action === 'carga_masiva') {
+    requireAdminOrCoordinador(true);
     $rawContent = '';
 
     if (isset($_FILES['archivo']) && is_uploaded_file($_FILES['archivo']['tmp_name'])) {
@@ -449,10 +474,11 @@ if ($action === 'carga_masiva') {
             if (isset($supervisoresMap[$nomKey])) {
                 $supervisorId = $supervisoresMap[$nomKey];
             } else {
-                // Crear supervisor automáticamente si no existía
+                // Crear supervisor automáticamente si no existía + crear su usuario nombre.apellido
                 $stmtInsertSup->execute([$nomSupervisor]);
                 $supervisorId = $pdo->lastInsertId();
                 $supervisoresMap[$nomKey] = $supervisorId;
+                crearUsuarioParaSupervisor($pdo, $supervisorId, $nomSupervisor, '1234');
             }
         }
 

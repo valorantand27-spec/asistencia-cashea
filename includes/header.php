@@ -1,29 +1,15 @@
 <?php
 /**
- * includes/header.php - Encabezado, navegación con espaciado amplio y protección de contraseña 1234 para Coordinador
+ * includes/header.php - Encabezado, navegación protegida por sesión y cambio de contraseña
  */
 require_once __DIR__ . '/../config.php';
+requireAuth(false);
 
-// Manejo de rol simulado en sesión
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'switch_role_auth') {
-    $targetRole = trim($_POST['role'] ?? 'supervisor');
-    $password = trim($_POST['password'] ?? '');
-
-    if ($targetRole === 'coordinador') {
-        $claveValida = defined('COORDINADOR_PASSWORD') ? COORDINADOR_PASSWORD : '1234';
-        if ($password === $claveValida) {
-            $_SESSION['current_role'] = 'coordinador';
-            jsonResponse(['status' => 'success', 'message' => 'Acceso concedido como Coordinador.']);
-        } else {
-            jsonResponse(['status' => 'error', 'message' => 'Contraseña incorrecta. Acceso restringido a Coordinador.'], 401);
-        }
-    } else {
-        $_SESSION['current_role'] = 'supervisor';
-        jsonResponse(['status' => 'success', 'message' => 'Cambiado a rol Supervisor.']);
-    }
-}
-
-$currentRole = $_SESSION['current_role'] ?? 'supervisor'; // Por defecto supervisor para seguridad
+$currentUserId = intval($_SESSION['user_id'] ?? 0);
+$currentUsername = $_SESSION['usuario_username'] ?? '';
+$currentUserName = $_SESSION['usuario_nombre'] ?? 'Usuario';
+$currentRole = $_SESSION['current_role'] ?? 'supervisor';
+$esCoordOAdmin = esAdminOCoordinador($currentRole);
 $currentPage = basename($_SERVER['PHP_SELF'], '.php');
 ?>
 <!DOCTYPE html>
@@ -174,10 +160,14 @@ $currentPage = basename($_SERVER['PHP_SELF'], '.php');
                         <span>Analistas</span>
                     </a>
 
-                    <?php if ($currentRole === 'coordinador'): ?>
+                    <?php if ($esCoordOAdmin): ?>
                     <a href="supervisores.php" class="px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center space-x-2.5 <?= ($currentPage === 'supervisores') ? 'bg-amber-400 text-slate-950 font-bold shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white' ?>">
                         <i class="fa-solid fa-user-tie text-sm"></i>
                         <span>Supervisores</span>
+                    </a>
+                    <a href="usuarios.php" class="px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center space-x-2.5 <?= ($currentPage === 'usuarios') ? 'bg-amber-400 text-slate-950 font-bold shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white' ?>">
+                        <i class="fa-solid fa-user-lock text-sm"></i>
+                        <span>Usuarios</span>
                     </a>
                     <?php endif; ?>
 
@@ -187,21 +177,30 @@ $currentPage = basename($_SERVER['PHP_SELF'], '.php');
                     </a>
                 </nav>
 
-                <!-- Bloque de Autenticación de Rol con Contraseña para Coordinador (1234) -->
-                <div class="flex items-center space-x-4 pl-6 border-l border-slate-800">
-                    <div class="flex items-center space-x-3 bg-slate-800/90 py-2 px-3.5 rounded-xl border border-slate-700 shadow-sm">
-                        <div class="w-8 h-8 rounded-lg <?= ($currentRole === 'coordinador') ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-300' ?> flex items-center justify-center text-sm font-bold">
-                            <i class="fa-solid <?= ($currentRole === 'coordinador') ? 'fa-crown' : 'fa-user-shield' ?>"></i>
+                <!-- Bloque de Usuario Autenticado, Cambio de Clave y Salida -->
+                <div class="flex items-center space-x-3 pl-6 border-l border-slate-800">
+                    <div class="flex items-center space-x-3 bg-slate-800/90 py-1.5 px-3 rounded-xl border border-slate-700 shadow-sm">
+                        <div class="w-8 h-8 rounded-lg <?= $esCoordOAdmin ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200' ?> flex items-center justify-center text-sm font-bold shrink-0">
+                            <i class="fa-solid <?= ($currentRole === 'admin') ? 'fa-shield-halved' : (($currentRole === 'coordinador') ? 'fa-crown' : 'fa-user-check') ?>"></i>
                         </div>
-                        <div class="text-left text-xs">
-                            <span class="text-slate-400 block text-[10px] leading-tight font-medium">Rol Activo:</span>
-                            <span class="font-extrabold text-white uppercase tracking-wider text-[11px]"><?= $currentRole ?></span>
+                        <div class="text-left text-xs pr-2 border-r border-slate-700">
+                            <span class="font-extrabold text-white block leading-tight truncate max-w-[140px]"><?= htmlspecialchars($currentUserName) ?></span>
+                            <div class="flex items-center space-x-1.5 mt-0.5">
+                                <span class="text-[10px] font-mono text-slate-400">@<?= htmlspecialchars($currentUsername) ?></span>
+                                <span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase <?= ($currentRole === 'admin') ? 'bg-purple-500 text-white' : (($currentRole === 'coordinador') ? 'bg-amber-400 text-slate-950' : 'bg-slate-600 text-white') ?>">
+                                    <?= htmlspecialchars($currentRole) ?>
+                                </span>
+                            </div>
                         </div>
-                        <div class="pl-2 border-l border-slate-700">
-                            <select id="headerRoleSelector" onchange="gestionarCambioRol(this.value)" class="bg-slate-900 text-amber-300 text-xs font-bold rounded-lg px-2.5 py-1.5 outline-none border border-slate-700 cursor-pointer hover:border-amber-400 transition">
-                                <option value="supervisor" <?= ($currentRole === 'supervisor') ? 'selected' : '' ?>>Supervisor (Marcado)</option>
-                                <option value="coordinador" <?= ($currentRole === 'coordinador') ? 'selected' : '' ?>>Coordinador (Acceso Total 🔒)</option>
-                            </select>
+                        <div class="flex items-center space-x-1.5">
+                            <button type="button" onclick="abrirModalCambiarClave()" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-700 text-amber-300 text-[11px] font-bold rounded-lg border border-slate-700 transition flex items-center space-x-1" title="Cambiar mi contraseña">
+                                <i class="fa-solid fa-key text-[10px]"></i>
+                                <span class="hidden sm:inline">Clave</span>
+                            </button>
+                            <button type="button" onclick="cerrarSesionUsuario()" class="px-2.5 py-1.5 bg-rose-600/90 hover:bg-rose-600 text-white text-[11px] font-bold rounded-lg transition flex items-center space-x-1" title="Cerrar sesión">
+                                <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
+                                <span class="hidden sm:inline">Salir</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -214,97 +213,102 @@ $currentPage = basename($_SERVER['PHP_SELF'], '.php');
             <a href="index.php" class="px-3 py-1.5 rounded-lg whitespace-nowrap <?= ($currentPage === 'index') ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300' ?>">Tablero</a>
             <a href="asistencia.php" class="px-3 py-1.5 rounded-lg whitespace-nowrap <?= ($currentPage === 'asistencia') ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300' ?>">Asistencia</a>
             <a href="analistas.php" class="px-3 py-1.5 rounded-lg whitespace-nowrap <?= ($currentPage === 'analistas') ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300' ?>">Analistas</a>
-            <?php if ($currentRole === 'coordinador'): ?>
+            <?php if ($esCoordOAdmin): ?>
             <a href="supervisores.php" class="px-3 py-1.5 rounded-lg whitespace-nowrap <?= ($currentPage === 'supervisores') ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300' ?>">Supervisores</a>
+            <a href="usuarios.php" class="px-3 py-1.5 rounded-lg whitespace-nowrap <?= ($currentPage === 'usuarios') ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300' ?>">Usuarios</a>
             <?php endif; ?>
             <a href="adh.php" class="px-3 py-1.5 rounded-lg whitespace-nowrap <?= ($currentPage === 'adh') ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300' ?>">Calculadora & WhatsApp</a>
         </div>
     </header>
 
-    <!-- Modal de Contraseña para Coordinador (1234) -->
-    <div id="modalClaveCoordinador" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center border border-slate-200">
-            <div class="w-14 h-14 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-4 shadow-sm">
-                <i class="fa-solid fa-lock"></i>
+    <!-- Modal para Cambiar Propia Contraseña (Disponible para todos los usuarios) -->
+    <div id="modalCambiarClave" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[120] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-200">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+                <div class="flex items-center space-x-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-base">
+                        <i class="fa-solid fa-key"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-black text-slate-900">Cambiar Contraseña</h3>
+                        <p class="text-[11px] text-slate-500">Usuario: <span class="font-mono font-bold">@<?= htmlspecialchars($currentUsername) ?></span></p>
+                    </div>
+                </div>
+                <button onclick="cerrarModalCambiarClave()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
             </div>
-            <h3 class="text-lg font-black text-slate-900 mb-1">Acceso de Coordinador</h3>
-            <p class="text-xs text-slate-500 mb-4 leading-relaxed">
-                Este rol tiene permisos para registrar supervisores, modificar analistas y gestionar la nómina. Ingrese la clave de seguridad.
-            </p>
 
-            <form onsubmit="verificarClaveCoordinador(event)" class="space-y-4">
+            <form id="formCambiarClave" onsubmit="guardarCambioClave(event)" class="space-y-3.5">
                 <div>
-                    <input type="password" id="inputClaveCoord" placeholder="Ingrese contraseña..." autofocus class="w-full text-center text-lg tracking-widest font-mono font-bold px-3 py-2.5 border-2 border-slate-300 rounded-xl focus:border-amber-500 focus:ring-2 focus:ring-amber-200 focus:outline-none">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña Actual *</label>
+                    <input type="password" id="passActual" name="password_actual" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nueva Contraseña (mín. 4 caracteres) *</label>
+                    <input type="password" id="passNueva" name="password_nueva" required minlength="4" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Confirmar Nueva Contraseña *</label>
+                    <input type="password" id="passConfirmar" name="password_confirmar" required minlength="4" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none">
                 </div>
 
-                <div class="flex items-center space-x-2 pt-2">
-                    <button type="button" onclick="cancelarCambioCoordinador()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition">
-                        Cancelar
-                    </button>
-                    <button type="submit" class="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl shadow-md transition">
-                        Verificar &rarr;
-                    </button>
+                <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="cerrarModalCambiarClave()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-lg shadow-sm">Actualizar Clave</button>
                 </div>
             </form>
         </div>
     </div>
 
     <script>
-        const ROL_ACTUAL = '<?= $currentRole ?>';
+        const ROL_ACTUAL = '<?= htmlspecialchars($currentRole) ?>';
 
-        function gestionarCambioRol(nuevoRol) {
-            if (nuevoRol === 'coordinador') {
-                document.getElementById('inputClaveCoord').value = '';
-                document.getElementById('modalClaveCoordinador').classList.remove('hidden');
-                setTimeout(() => {
-                    document.getElementById('inputClaveCoord').focus();
-                }, 100);
-            } else {
-                enviarCambioRol('supervisor', '');
-            }
+        function abrirModalCambiarClave() {
+            document.getElementById('formCambiarClave').reset();
+            document.getElementById('modalCambiarClave').classList.remove('hidden');
+            setTimeout(() => document.getElementById('passActual').focus(), 100);
         }
 
-        function cancelarCambioCoordinador() {
-            document.getElementById('modalClaveCoordinador').classList.add('hidden');
-            document.getElementById('headerRoleSelector').value = ROL_ACTUAL;
+        function cerrarModalCambiarClave() {
+            document.getElementById('modalCambiarClave').classList.add('hidden');
         }
 
-        async function verificarClaveCoordinador(e) {
+        async function guardarCambioClave(e) {
             e.preventDefault();
-            const pass = document.getElementById('inputClaveCoord').value.trim();
-            if (!pass) return;
-
-            enviarCambioRol('coordinador', pass);
-        }
-
-        async function enviarCambioRol(rol, pass) {
-            const formData = new FormData();
-            formData.append('action', 'switch_role_auth');
-            formData.append('role', rol);
-            formData.append('password', pass);
-
+            const formData = new FormData(document.getElementById('formCambiarClave'));
             try {
-                const resp = await fetch('includes/header.php', {
+                const resp = await fetch('api/auth.php?action=change_password', {
                     method: 'POST',
                     body: formData
                 });
                 const res = await resp.json();
-
                 if (res.status === 'success') {
-                    window.location.reload();
+                    cerrarModalCambiarClave();
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Contraseña Actualizada',
+                        text: res.message,
+                        confirmButtonColor: '#f59e0b'
+                    });
                 } else {
                     Swal.fire({
                         icon: 'error',
-                        title: 'Acceso Denegado',
+                        title: 'No se pudo actualizar',
                         text: res.message,
                         confirmButtonColor: '#0f172a'
                     });
-                    cancelarCambioCoordinador();
                 }
             } catch (err) {
-                console.error('Error al cambiar de rol:', err);
-                cancelarCambioCoordinador();
+                console.error(err);
             }
+        }
+
+        async function cerrarSesionUsuario() {
+            try {
+                await fetch('api/auth.php?action=logout&json=1', { method: 'POST' });
+            } catch (e) {}
+            window.location.href = 'login.php';
         }
     </script>
 

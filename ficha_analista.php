@@ -4,6 +4,7 @@
  * Diseñada para visualización en pantalla y exportación/impresión directa en PDF con @media print.
  */
 require_once __DIR__ . '/config.php';
+requireAuth(false);
 
 $pdo = getDBConnection();
 actualizarEstadosAutomaticos($pdo);

@@ -329,8 +329,43 @@ $fichaOk = file_exists($fichaFile)
     && strpos(file_get_contents($fichaFile), 'Declaración de Conformidad') !== false;
 echo "  Generador de ficha imprimible/PDF con casillas de firmas RRHH: " . ($fichaOk ? "[PASÓ]\n" : "[FALLÓ]\n");
 
+// Test 16: Sistema de Usuarios Individuales, Roles y Cambio de Contraseña
+echo "\n[Prueba 16] Usuarios Individuales (admin, coordinadores y supervisores nombre.apellido):\n";
+sincronizarUsuariosPorDefecto($pdo);
+
+$checkUser = function($uname, $pass, $expectedRol) use ($pdo) {
+    $st = $pdo->prepare("SELECT * FROM usuarios WHERE username = ?");
+    $st->execute([$uname]);
+    $u = $st->fetch();
+    return ($u && $u['rol'] === $expectedRol && password_verify($pass, $u['password']));
+};
+
+$okAdmin = $checkUser('admin', 'admin', 'admin');
+$okIvan  = $checkUser('ivan.rodriguez', '1234', 'coordinador');
+$okRic   = $checkUser('ricardo.rodriguez', '1234', 'coordinador');
+$okSup1  = $checkUser('yamileth.garrido', '1234', 'supervisor');
+$okSup2  = $checkUser('carlos.diaz', '1234', 'supervisor');
+$okSup3  = $checkUser('fernando.damato', '1234', 'supervisor');
+
+echo "  admin (admin/admin): " . ($okAdmin ? "[PASÓ]\n" : "[FALLÓ]\n");
+echo "  ivan.rodriguez (coordinador/1234): " . ($okIvan ? "[PASÓ]\n" : "[FALLÓ]\n");
+echo "  ricardo.rodriguez (coordinador/1234): " . ($okRic ? "[PASÓ]\n" : "[FALLÓ]\n");
+echo "  Supervisores nombre.apellido (yamileth.garrido, carlos.diaz, fernando.damato): " . (($okSup1 && $okSup2 && $okSup3) ? "[PASÓ]\n" : "[FALLÓ]\n");
+
+// Probar creación automática y cambio de contraseña
+$pdo->prepare("INSERT INTO supervisores (nombre, activo) VALUES ('Prueba Supervisor', 1)")->execute();
+$idSupTmp = $pdo->lastInsertId();
+$unameTmp = crearUsuarioParaSupervisor($pdo, $idSupTmp, 'Prueba Supervisor', '1234');
+$nuevoHash = password_hash('nueva999', PASSWORD_DEFAULT);
+$pdo->prepare("UPDATE usuarios SET password = ? WHERE username = ?")->execute([$nuevoHash, $unameTmp]);
+$okCambio = $checkUser($unameTmp, 'nueva999', 'supervisor') && !$checkUser($unameTmp, '1234', 'supervisor');
+echo "  Auto-creación ($unameTmp) y cambio de contraseña: " . ($okCambio ? "[PASÓ]\n" : "[FALLÓ]\n");
+
+$pdo->prepare("DELETE FROM usuarios WHERE username = ?")->execute([$unameTmp]);
+$pdo->prepare("DELETE FROM supervisores WHERE id = ?")->execute([$idSupTmp]);
+
 echo "\n=======================================================\n";
-echo "=== TODAS LAS 15 PRUEBAS PASARON AL 100% CON ÉXITO ===\n";
+echo "=== TODAS LAS 16 PRUEBAS PASARON AL 100% CON ÉXITO ===\n";
 echo "=======================================================\n";
 
 

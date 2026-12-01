@@ -141,3 +141,133 @@ function esDiaLibreSegunRotacion($rotacion, $fecha) {
             return ($diaSemanaNumero === 6 || $diaSemanaNumero === 7);
     }
 }
+
+// ==========================================
+// AUTENTICACIÓN, ROLES Y USUARIOS
+// ==========================================
+
+function esAdminOCoordinador($rol = null) {
+    $r = $rol ?? ($_SESSION['current_role'] ?? '');
+    return in_array($r, ['admin', 'coordinador'], true);
+}
+
+function esAdmin($rol = null) {
+    $r = $rol ?? ($_SESSION['current_role'] ?? '');
+    return ($r === 'admin');
+}
+
+function requireAuth($isApi = false) {
+    if (php_sapi_name() === 'cli') {
+        return;
+    }
+    if (empty($_SESSION['user_id'])) {
+        if ($isApi) {
+            jsonResponse(['status' => 'error', 'message' => 'Sesión expirada o no iniciada. Por favor inicie sesión.'], 401);
+        } else {
+            header('Location: login.php');
+            exit;
+        }
+    }
+}
+
+function requireAdminOrCoordinador($isApi = false) {
+    requireAuth($isApi);
+    if (php_sapi_name() === 'cli') {
+        return;
+    }
+    if (!esAdminOCoordinador()) {
+        if ($isApi) {
+            jsonResponse(['status' => 'error', 'message' => 'Acceso restringido. Requiere rol Administrador o Coordinador.'], 403);
+        } else {
+            header('Location: index.php');
+            exit;
+        }
+    }
+}
+
+/**
+ * Convierte "Nombre Apellido" en username "nombre.apellido" sin tildes ni caracteres especiales
+ */
+function generarUsernameSupervisor($nombreCompleto) {
+    $mapa = [
+        'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n',
+        'Á' => 'a', 'É' => 'e', 'Í' => 'i', 'Ó' => 'o', 'Ú' => 'u', 'Ü' => 'u', 'Ñ' => 'n'
+    ];
+    $limpio = strtr(trim($nombreCompleto), $mapa);
+    $limpio = strtolower($limpio);
+    $limpio = str_replace(["'", "`", "’"], '', $limpio);
+    $limpio = preg_replace('/[^a-z0-9\s]/', ' ', $limpio);
+    $partes = array_values(array_filter(preg_split('/\s+/', trim($limpio))));
+
+    if (count($partes) >= 2) {
+        return $partes[0] . '.' . $partes[1];
+    }
+    return $partes[0] ?? 'supervisor';
+}
+
+/**
+ * Crea automáticamente una cuenta de usuario para un supervisor (si aún no existe)
+ */
+function crearUsuarioParaSupervisor($pdo, $supervisorId, $nombreSupervisor, $claveDefault = '1234') {
+    if (!$supervisorId || !$nombreSupervisor) return null;
+
+    // Verificar si ya tiene usuario asignado a ese supervisor_id
+    $stmtEx = $pdo->prepare("SELECT id, username FROM usuarios WHERE supervisor_id = ?");
+    $stmtEx->execute([$supervisorId]);
+    $existente = $stmtEx->fetch();
+    if ($existente) {
+        return $existente['username'];
+    }
+
+    $baseUsername = generarUsernameSupervisor($nombreSupervisor);
+    $username = $baseUsername;
+    $sufijo = 2;
+
+    $stmtCheck = $pdo->prepare("SELECT id FROM usuarios WHERE username = ?");
+    while (true) {
+        $stmtCheck->execute([$username]);
+        if (!$stmtCheck->fetch()) {
+            break;
+        }
+        $username = $baseUsername . $sufijo;
+        $sufijo++;
+    }
+
+    $hash = password_hash($claveDefault, PASSWORD_DEFAULT);
+    $stmtIns = $pdo->prepare("
+        INSERT INTO usuarios (username, nombre, rol, supervisor_id, password, activo)
+        VALUES (?, ?, 'supervisor', ?, ?, 1)
+    ");
+    $stmtIns->execute([$username, $nombreSupervisor, $supervisorId, $hash]);
+    return $username;
+}
+
+/**
+ * Garantiza que existan los usuarios base (admin, coordinadores y supervisores activos) sin sobrescribir contraseñas existentes
+ */
+function sincronizarUsuariosPorDefecto($pdo) {
+    $usuariosFijos = [
+        ['admin', 'Administrador General', 'admin', 'admin'],
+        ['ivan.rodriguez', 'Ivan Rodriguez', 'coordinador', '1234'],
+        ['ricardo.rodriguez', 'Ricardo Rodriguez', 'coordinador', '1234'],
+    ];
+
+    $stmtCheck = $pdo->prepare("SELECT id FROM usuarios WHERE username = ?");
+    $stmtIns = $pdo->prepare("
+        INSERT INTO usuarios (username, nombre, rol, supervisor_id, password, activo)
+        VALUES (?, ?, ?, NULL, ?, 1)
+    ");
+
+    foreach ($usuariosFijos as $u) {
+        $stmtCheck->execute([$u[0]]);
+        if (!$stmtCheck->fetch()) {
+            $stmtIns->execute([$u[0], $u[1], $u[2], password_hash($u[3], PASSWORD_DEFAULT)]);
+        }
+    }
+
+    // Sincronizar todos los supervisores activos con usuario nombre.apellido y clave 1234
+    $sups = $pdo->query("SELECT id, nombre FROM supervisores WHERE activo = 1")->fetchAll();
+    foreach ($sups as $s) {
+        crearUsuarioParaSupervisor($pdo, $s['id'], $s['nombre'], '1234');
+    }
+}

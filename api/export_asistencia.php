@@ -3,6 +3,7 @@
  * api/export_asistencia.php - Exportación a Excel de cualquier mes de asistencia
  */
 require_once __DIR__ . '/../config.php';
+requireAuth(false);
 
 $pdo = getDBConnection();
 actualizarEstadosAutomaticos($pdo);

@@ -70,9 +70,9 @@ $asistenciasHoy = $stmtHoy->fetch();
         <p class="text-sm text-slate-500 mt-1">Supervisión en tiempo real de analistas activos por supervisor, cumplimiento de turnos y alertas.</p>
     </div>
 
-    <!-- Botones de Acción Rápida (Coordinador) -->
+    <!-- Botones de Acción Rápida (Admin / Coordinador) -->
     <div class="flex items-center space-x-2">
-        <?php if ($currentRole === 'coordinador'): ?>
+        <?php if (esAdminOCoordinador($currentRole)): ?>
             <a href="analistas.php?nuevo=1" class="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg shadow-sm transition">
                 <i class="fa-solid fa-user-plus mr-2 text-xs"></i> Registrar Analista
             </a>
@@ -217,7 +217,7 @@ $asistenciasHoy = $stmtHoy->fetch();
 
         <div class="p-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 flex justify-between items-center">
             <span>* Haz clic en cualquier supervisor para ver su matriz de asistencia filtrada.</span>
-            <?php if ($currentRole === 'coordinador'): ?>
+            <?php if (esAdminOCoordinador($currentRole)): ?>
                 <a href="supervisores.php" class="text-indigo-600 font-semibold hover:underline">Gestionar Supervisores &rarr;</a>
             <?php endif; ?>
         </div>
@@ -237,7 +237,7 @@ $asistenciasHoy = $stmtHoy->fetch();
                 <li class="flex items-start space-x-2.5 p-2.5 rounded-lg bg-indigo-50 border border-indigo-100">
                     <i class="fa-solid fa-clock-rotate-left text-indigo-600 mt-0.5 text-sm"></i>
                     <div>
-                        <strong class="text-slate-900 block font-bold">Paso Automático a Regular (3 Semanas)</strong>
+                        <strong class="text-slate-900 block font-bold">Paso Automático a Regular (30 Días Continuos)</strong>
                         Cualquier analista en estado "Nuevo Ingreso" pasa automáticamente a "Regular" al cumplirse 21 días de su fecha de registro.
                     </div>
                 </li>

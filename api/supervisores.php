@@ -3,6 +3,7 @@
  * api/supervisores.php - Gestión de supervisores y métricas del tablero
  */
 require_once __DIR__ . '/../config.php';
+requireAuth(true);
 
 $pdo = getDBConnection();
 actualizarEstadosAutomaticos($pdo);
@@ -64,6 +65,7 @@ if ($action === 'list') {
 }
 
 if ($action === 'create') {
+    requireAdminOrCoordinador(true);
     $nombre = trim($_POST['nombre'] ?? '');
     $correo = trim($_POST['correo'] ?? '');
     $telefono = trim($_POST['telefono'] ?? '');
@@ -74,11 +76,20 @@ if ($action === 'create') {
 
     $stmt = $pdo->prepare("INSERT INTO supervisores (nombre, correo, telefono, activo) VALUES (?, ?, ?, 1)");
     $stmt->execute([$nombre, $correo, $telefono]);
+    $newSupId = $pdo->lastInsertId();
 
-    jsonResponse(['status' => 'success', 'message' => 'Supervisor registrado exitosamente.', 'id' => $pdo->lastInsertId()]);
+    $usernameCreado = crearUsuarioParaSupervisor($pdo, $newSupId, $nombre, '1234');
+
+    jsonResponse([
+        'status' => 'success',
+        'message' => "Supervisor registrado exitosamente (Usuario de acceso: {$usernameCreado}, clave: 1234).",
+        'id' => $newSupId,
+        'username' => $usernameCreado
+    ]);
 }
 
 if ($action === 'update') {
+    requireAdminOrCoordinador(true);
     $id = intval($_POST['id'] ?? 0);
     $nombre = trim($_POST['nombre'] ?? '');
     $correo = trim($_POST['correo'] ?? '');
@@ -90,11 +101,13 @@ if ($action === 'update') {
 
     $stmt = $pdo->prepare("UPDATE supervisores SET nombre = ?, correo = ?, telefono = ? WHERE id = ?");
     $stmt->execute([$nombre, $correo, $telefono, $id]);
+    $pdo->prepare("UPDATE usuarios SET nombre = ? WHERE supervisor_id = ?")->execute([$nombre, $id]);
 
     jsonResponse(['status' => 'success', 'message' => 'Supervisor actualizado exitosamente.']);
 }
 
 if ($action === 'delete') {
+    requireAdminOrCoordinador(true);
     $id = intval($_POST['id'] ?? 0);
     $nuevoSupervisorId = !empty($_POST['nuevo_supervisor_id']) ? intval($_POST['nuevo_supervisor_id']) : null;
 
@@ -121,9 +134,10 @@ if ($action === 'delete') {
         $stmtReasig->execute([$nuevoSupervisorId, $id]);
     }
 
-    // Desactivar el supervisor (baja lógica para mantener integridad de historial)
+    // Desactivar el supervisor y su usuario de acceso (baja lógica para mantener integridad de historial)
     $stmtDel = $pdo->prepare("UPDATE supervisores SET activo = 0 WHERE id = ?");
     $stmtDel->execute([$id]);
+    $pdo->prepare("UPDATE usuarios SET activo = 0 WHERE supervisor_id = ?")->execute([$id]);
 
     jsonResponse([
         'status' => 'success',

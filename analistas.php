@@ -23,7 +23,7 @@ $supervisores = $pdo->query("SELECT id, nombre FROM supervisores WHERE activo = 
     </div>
 
     <div class="flex items-center space-x-2">
-        <?php if ($currentRole === 'coordinador'): ?>
+        <?php if (esAdminOCoordinador($currentRole)): ?>
             <button onclick="abrirModalCargaMasiva()" class="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg shadow-sm transition">
                 <i class="fa-solid fa-file-csv mr-2 text-xs"></i> Carga Masiva
             </button>
@@ -471,7 +471,7 @@ Yamileth Garrido&#9;26159641&#9;GENESIS YUBISAY&#9;CELIS RUIZ&#9;genesiscelis@ca
 
 <script>
     let analistasCache = [];
-    const esCoordinador = <?= ($currentRole === 'coordinador') ? 'true' : 'false' ?>;
+    const esCoordinador = <?= esAdminOCoordinador($currentRole) ? 'true' : 'false' ?>;
 
     async function cargarAnalistas() {
         try {

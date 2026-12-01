@@ -1,7 +1,7 @@
 Options -Indexes
 
 # Proteger archivos internos, scripts de migración, pruebas y SQL
-<FilesMatch "^(test_suite\.php|migrate_v2\.php|migrate_v3\.php|db_init\.php|start\.sh|railway\.json|Dockerfile|\.env.*)$">
+<FilesMatch "^(test_suite\.php|migrate_v2\.php|migrate_v3\.php|migrate_v4\.php|db_init\.php|start\.sh|railway\.json|Dockerfile|\.env.*)$">
     Require all denied
 </FilesMatch>
 

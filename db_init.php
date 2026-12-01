@@ -70,9 +70,11 @@ CREATE TABLE IF NOT EXISTS usuarios (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE NOT NULL,
     nombre TEXT NOT NULL,
-    rol TEXT NOT NULL, -- 'coordinador' o 'supervisor'
+    rol TEXT NOT NULL, -- 'admin', 'coordinador' o 'supervisor'
     supervisor_id INTEGER NULL,
-    password TEXT NOT NULL
+    password TEXT NOT NULL,
+    activo INTEGER DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS auditoria_asistencias (
@@ -120,16 +122,8 @@ if ($countSupervisores == 0) {
         $supMap[$sup[0]] = $pdo->lastInsertId();
     }
 
-    // Insertar usuarios de acceso rápido
-    $insertUser = $pdo->prepare("INSERT INTO usuarios (username, nombre, rol, supervisor_id, password) VALUES (?, ?, ?, ?, ?)");
-    // Coordinador
-    $insertUser->execute(['coordinador', 'Coordinador General', 'coordinador', null, password_hash('123456', PASSWORD_DEFAULT)]);
-    
-    // Usuario para cada supervisor
-    foreach ($supMap as $nom => $idSup) {
-        $userKey = strtolower(explode(' ', $nom)[0]);
-        $insertUser->execute([$userKey, $nom, 'supervisor', $idSup, password_hash('123456', PASSWORD_DEFAULT)]);
-    }
+    // Sincronizar usuarios iniciales (admin, coordinadores y supervisores nombre.apellido)
+    sincronizarUsuariosPorDefecto($pdo);
 
     // Insertar analistas de las imágenes 2 y 3
     $analistasData = [

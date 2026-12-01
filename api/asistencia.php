@@ -3,6 +3,7 @@
  * api/asistencia.php - Endpoint para gestión de matriz de asistencia
  */
 require_once __DIR__ . '/../config.php';
+requireAuth(true);
 
 $pdo = getDBConnection();
 actualizarEstadosAutomaticos($pdo);
@@ -265,7 +266,11 @@ function registrarAuditoria($pdo, $analistaId, $fecha, $codAnt, $codNue, $comAnt
         return; // No hubo alteración
     }
     $rol = $_SESSION['current_role'] ?? 'supervisor';
-    $nombre = ($rol === 'coordinador') ? 'Coordinador General' : ($_SESSION['usuario_nombre'] ?? 'Supervisor Operativo');
+    if (!empty($_SESSION['usuario_nombre'])) {
+        $nombre = $_SESSION['usuario_nombre'] . (!empty($_SESSION['usuario_username']) ? " (@{$_SESSION['usuario_username']})" : '');
+    } else {
+        $nombre = ($rol === 'coordinador') ? 'Coordinador General' : 'Supervisor Operativo';
+    }
 
     try {
         $stmt = $pdo->prepare("
@@ -328,16 +333,18 @@ if ($action === 'guardar_asistencia') {
     $comAnt = $prev['comentario'] ?? null;
 
     // Upsert
+    $userId = $_SESSION['user_id'] ?? null;
     $stmt = $pdo->prepare("
-        INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado, comentario, updated_at)
-        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado, comentario, updated_by, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(analista_id, fecha) DO UPDATE SET
             codigo = excluded.codigo,
             correo_enviado = excluded.correo_enviado,
             comentario = excluded.comentario,
+            updated_by = excluded.updated_by,
             updated_at = CURRENT_TIMESTAMP
     ");
-    $stmt->execute([$analistaId, $fecha, $codigo, $correoEnviado, $comentario]);
+    $stmt->execute([$analistaId, $fecha, $codigo, $correoEnviado, $comentario, $userId]);
 
     // Registrar en auditoría
     registrarAuditoria($pdo, $analistaId, $fecha, $codAnt, $codigo, $comAnt, $comentario, $origen);
@@ -393,14 +400,16 @@ if ($action === 'guardar_rango_licencia') {
     $comentarioCompleto = implode(' - ', $partesCom);
 
     // Sentencias
+    $userId = $_SESSION['user_id'] ?? null;
     $stmtPrev = $pdo->prepare("SELECT codigo, comentario FROM asistencias WHERE analista_id = ? AND fecha = ?");
     $stmtUpsert = $pdo->prepare("
-        INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado, comentario, updated_at)
-        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        INSERT INTO asistencias (analista_id, fecha, codigo, correo_enviado, comentario, updated_by, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(analista_id, fecha) DO UPDATE SET
             codigo = excluded.codigo,
             correo_enviado = excluded.correo_enviado,
             comentario = excluded.comentario,
+            updated_by = excluded.updated_by,
             updated_at = CURRENT_TIMESTAMP
     ");
 
@@ -415,7 +424,7 @@ if ($action === 'guardar_rango_licencia') {
         $codAnt = $prev['codigo'] ?? null;
         $comAnt = $prev['comentario'] ?? null;
 
-        $stmtUpsert->execute([$analistaId, $fechaActual, $codigo, $correoEnviado, $comentarioCompleto]);
+        $stmtUpsert->execute([$analistaId, $fechaActual, $codigo, $correoEnviado, $comentarioCompleto, $userId]);
 
         registrarAuditoria($pdo, $analistaId, $fechaActual, $codAnt, $codigo, $comAnt, $comentarioCompleto, 'rango_licencia', "Rango del {$fechaInicio} al {$fechaFin} ({$diffDays} días)");
         $diasAplicados++;
@@ -497,16 +506,19 @@ if ($action === 'confirmar_correo') {
     $stmtPrev->execute([$analistaId, $fecha]);
     $prev = $stmtPrev->fetch();
 
+    $userId = $_SESSION['user_id'] ?? null;
     $stmt = $pdo->prepare("
         UPDATE asistencias 
-        SET correo_enviado = ?, updated_at = CURRENT_TIMESTAMP
+        SET correo_enviado = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
         WHERE analista_id = ? AND fecha = ?
     ");
-    $stmt->execute([$correoEnviado, $analistaId, $fecha]);
+    $stmt->execute([$correoEnviado, $userId, $analistaId, $fecha]);
 
     if ($prev) {
         $rol = $_SESSION['current_role'] ?? 'supervisor';
-        $nombre = ($rol === 'coordinador') ? 'Coordinador General' : ($_SESSION['usuario_nombre'] ?? 'Supervisor Operativo');
+        $nombre = !empty($_SESSION['usuario_nombre'])
+            ? $_SESSION['usuario_nombre'] . (!empty($_SESSION['usuario_username']) ? " (@{$_SESSION['usuario_username']})" : '')
+            : 'Supervisor Operativo';
         try {
             $stmtAudit = $pdo->prepare("
                 INSERT INTO auditoria_asistencias (analista_id, fecha_asistencia, codigo_anterior, codigo_nuevo, comentario_anterior, comentario_nuevo, usuario_rol, usuario_nombre, origen, detalles, created_at)

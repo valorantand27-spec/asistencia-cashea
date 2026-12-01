@@ -3,6 +3,7 @@
  * api/adh.php - Calculadora ADH y Generador de Plantilla WhatsApp
  */
 require_once __DIR__ . '/../config.php';
+requireAuth(true);
 
 $pdo = getDBConnection();
 $action = $_REQUEST['action'] ?? 'get_latest';
